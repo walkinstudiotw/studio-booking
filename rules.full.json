@@ -350,6 +350,9 @@
           "email": {
             ".validate": "newData.isString() && newData.val().length <= 60"
           },
+          "show": {
+            ".validate": "newData.isString() && newData.val().length <= 100"
+          },
           "$other": {
             ".validate": false
           }

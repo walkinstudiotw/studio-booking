@@ -642,8 +642,9 @@ function viewJoin(){
   const tc=MEMBER_TYPES[memType(st.inv.type)];const typeName=`${tc.icon} ${tc.label}會員`;
   return wrap(`<h2>會員資料填寫</h2>
     <p class="hint" style="margin:6px 0 14px">${esc(S.settings.roomName)} 邀請您成為 <b>${typeName}</b>。填寫以下資料即可完成註冊：</p>
-    <div class="f-row"><label>姓名 *</label><input id="jn-name" maxlength="50" placeholder="您的稱呼"></div>
-    <div class="f-row"><label>手機號碼 *（之後以此登入查詢）</label><input id="jn-phone" maxlength="20" type="tel" inputmode="numeric" placeholder="0912-345-678"></div>
+    <div class="f-row"><label>節目名稱（之後預約時自動帶入，可留空）</label><input id="jn-show" maxlength="100" placeholder="例：《節目名稱》"></div>
+    <div class="f-row"><label>聯絡人 *</label><input id="jn-name" maxlength="50" placeholder="您的稱呼"></div>
+    <div class="f-row"><label>聯絡電話 *（手機號碼，之後以此登入查詢）</label><input id="jn-phone" maxlength="20" type="tel" inputmode="numeric" placeholder="0912-345-678"></div>
     <div class="f-row"><label>Email *（接收開通與預約通知）</label><input id="jn-email" maxlength="60" type="email"></div>
     <button class="btn btn-pri" style="width:100%" id="jn-submit" onclick="submitJoin()">送出</button>`);
 }
@@ -651,12 +652,20 @@ async function submitJoin(){
   const name=document.getElementById('jn-name').value.trim();
   const phone=document.getElementById('jn-phone').value.trim();
   const email=document.getElementById('jn-email').value.trim();
-  if(!name||!phone||!email)return toast('請填寫姓名、手機號碼與 Email');
-  if(digits(phone).length<8)return toast('手機號碼格式不正確');
+  const show=document.getElementById('jn-show').value.trim().slice(0,100);
+  if(!name||!phone||!email)return toast('請填寫聯絡人、聯絡電話與 Email');
+  if(digits(phone).length<8)return toast('聯絡電話格式不正確');
   if(!EMAIL_RE.test(email))return toast('Email 格式不正確');
   const btn=document.getElementById('jn-submit');btn.disabled=true;
   try{
-    await dbUpdate({[`applications/${S.joinToken}`]:{name,phone,email,createdAt:Date.now()}});
+    const appData={name,phone,email,createdAt:Date.now()};
+    if(show)appData.show=show; // 有填才帶（空字串不寫，維持資料精簡）
+    try{await dbUpdate({[`applications/${S.joinToken}`]:appData});}
+    catch(e1){ // 相容：資料庫規則尚未更新（不認得 show 欄位）時，不擋註冊，改送不含節目名稱的資料
+      if(!show)throw e1;
+      console.warn('application with show rejected, retry without:',e1);
+      delete appData.show;await dbUpdate({[`applications/${S.joinToken}`]:appData});
+    }
     S.joinState={phase:'done',email:!!email};
     if(MOCK)setTimeout(()=>{ // 模擬 GAS 自動開通
       const code='M'+Date.now().toString(36).toUpperCase();
@@ -664,8 +673,8 @@ async function submitJoin(){
       const type=memType(inv.type);
       const quota=0;
       dbUpdate({
-        [`members/${code}`]:{name,phone,email,quota,active:true,type,createdAt:Date.now()},
-        [`membersPublic/${code}`]:{name,quota,active:true,type},
+        [`members/${code}`]:{name,phone,email,show,quota,active:true,type,createdAt:Date.now()},
+        [`membersPublic/${code}`]:{name,show,quota,active:true,type},
         [`memberIndex/${digits(phone)}`]:code,
         [`invites/${S.joinToken}/usedBy`]:code,
         [`applications/${S.joinToken}`]:null
@@ -1398,14 +1407,14 @@ function adminInvitesHTML(){
   ${rows.length?rows.map(inv=>{
     const app=(S.admin.applications||{})[inv.t];
     let stChip;
-    if(inv.usedBy==='conflict')stChip='<span class="chip chip-rejected">手機重複，待處理</span>';
+    if(inv.usedBy==='conflict')stChip='<span class="chip chip-rejected">聯絡電話重複，待處理</span>';
     else if(inv.usedBy)stChip=`<span class="chip chip-confirmed">已開通 ${esc(inv.usedBy)}</span>`;
     else if(app)stChip='<span class="chip chip-pending">已填寫，開通中…</span>';
     else if(inv.exp&&inv.exp<tStr)stChip='<span class="chip chip-cancelled">已過期</span>';
     else stChip='<span class="chip chip-m">待填寫</span>';
     return `<div class="list-item">
       <div class="list-main"><b>${esc(inv.note||'（無備註）')}</b> ${typeChip(inv.type)}
-        <div class="list-sub">建立 ${inv.createdAt?new Date(inv.createdAt).toLocaleDateString('zh-TW'):''}・效期至 ${esc(inv.exp||'—')}${app?`・填寫人 ${esc(app.name)}（${esc(app.phone)}）`:''}</div></div>
+        <div class="list-sub">建立 ${inv.createdAt?new Date(inv.createdAt).toLocaleDateString('zh-TW'):''}・效期至 ${esc(inv.exp||'—')}${app?`・填寫人 ${esc(app.name)}（${esc(app.phone)}）${app.show?'・🎙 '+esc(app.show):''}`:''}</div></div>
       ${stChip}
       ${!inv.usedBy?`<button class="btn btn-sec btn-sm" onclick="copyInvite('${inv.t}')">複製連結</button>
       <button class="btn btn-bad btn-sm" onclick="delInvite('${inv.t}')">刪除</button>`:''}

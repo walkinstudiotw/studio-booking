@@ -185,8 +185,8 @@ function processApplications_(settings, upd) {
     var phoneKey = String(app.phone).replace(/\D/g, '');
     if (!phoneKey) { upd['applications/' + token] = null; continue; }
     if (index[phoneKey]) { // 手機已屬於既有會員 → 交人工處理
-      GmailApp.sendEmail(adminMail, '【' + room + '】會員申請手機重複：' + app.name,
-        '申請人 ' + app.name + '（' + app.phone + '）的手機與既有會員 ' + index[phoneKey] + ' 相同，請手動處理。\n邀請備註：' + (inv.note || '—'), { name: room });
+      GmailApp.sendEmail(adminMail, '【' + room + '】會員申請聯絡電話重複：' + app.name,
+        '申請人 ' + app.name + '（' + app.phone + '）' + (app.show ? '、節目「' + app.show + '」' : '') + ' 的聯絡電話與既有會員 ' + index[phoneKey] + ' 相同，請手動處理。\n邀請備註：' + (inv.note || '—'), { name: room });
       upd['invites/' + token + '/usedBy'] = 'conflict';
       upd['applications/' + token] = null;
       continue;
@@ -195,21 +195,22 @@ function processApplications_(settings, upd) {
     while (members[code]) code = 'M' + (Date.now() + Math.floor(Math.random() * 1e6)).toString(36).toUpperCase();
     var type = memType_(inv.type);
     var quota = 0; // 無月額度
-    upd['members/' + code] = { name: app.name, phone: app.phone, email: app.email || '', quota: quota, active: true, type: type, createdAt: Date.now() };
-    upd['membersPublic/' + code] = { name: app.name, quota: quota, active: true, type: type };
+    var show = String(app.show || '').slice(0, 100); // 節目名稱（加入頁選填）→ 會員預約時自動帶入
+    upd['members/' + code] = { name: app.name, phone: app.phone, email: app.email || '', show: show, quota: quota, active: true, type: type, createdAt: Date.now() };
+    upd['membersPublic/' + code] = { name: app.name, show: show, quota: quota, active: true, type: type };
     upd['memberIndex/' + phoneKey] = code;
     upd['invites/' + token + '/usedBy'] = code;
     upd['applications/' + token] = null;
     members[code] = {}; index[phoneKey] = code;
     var typeZh = MEMBER_TYPES[type] + '會員';
     GmailApp.sendEmail(adminMail, '【' + room + '】新會員已開通：' + app.name,
-      '姓名：' + app.name + '\n電話：' + app.phone + '\nEmail：' + (app.email || '—') +
+      '節目名稱：' + (show || '—') + '\n聯絡人：' + app.name + '\n聯絡電話：' + app.phone + '\nEmail：' + (app.email || '—') +
       '\n類型：' + typeZh + '（請記得為其儲值時數）' +
       '\n編號：' + code + '\n邀請備註：' + (inv.note || '—'), { name: room });
     if (app.email) {
       GmailApp.sendEmail(app.email, '【' + room + '】會員開通完成',
         app.name + ' 您好，\n\n您的' + typeZh + '已開通！\n\n預約方式：前往 ' + SITE_URL +
-        ' 的「會員專區」，輸入您的手機號碼即可查詢可用時數並預約。\n\n' + room + ' 敬上', { name: room });
+        ' 的「會員專區」，輸入您的聯絡電話（手機號碼）即可查詢可用時數並預約。\n\n' + room + ' 敬上', { name: room });
     }
   }
 }
