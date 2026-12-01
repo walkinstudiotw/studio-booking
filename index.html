@@ -60,6 +60,9 @@ table.grid{border-collapse:collapse;width:100%;min-width:720px}
 td.slot-free{background:#fff;cursor:pointer;color:#aeb8c4;font-variant-numeric:tabular-nums;letter-spacing:.02em}
 td.slot-free:hover{background:var(--brand-soft);color:var(--brand);font-weight:700}
 td.slot-closed{background:var(--closed);color:#c3c9d1}
+td.slot-short{color:#b6bdc7;cursor:not-allowed;font-size:12px}
+.day-slot.short span{color:#9aa3ae}
+.day-slot.short em{font-style:normal;font-size:12px;color:#9aa3ae}
 td.slot-past{background:var(--closed);color:#c3c9d1}
 td.slot-booked{background:var(--bad-soft);color:var(--bad);font-weight:600}
 td.slot-pending{background:var(--warn-soft);color:var(--warn);font-weight:600}
@@ -304,6 +307,7 @@ table.tbl{width:100%;border-collapse:collapse;font-size:14px}
 const MOCK=new URLSearchParams(location.search).has('mock');
 const ROOT='walkin-studio';
 const MAX_MIN=480; // 單次預約最長時數（分鐘）＝ 8 小時
+const MIN_MIN=60;  // 客人預約最短時長（分鐘）＝ 1 小時（後台補登不受限）
 const ADMIN_EMAIL='walkinstudiotw@gmail.com';
 const DAY_KEYS=['sun','mon','tue','wed','thu','fri','sat'];
 const DAY_ZH=['日','一','二','三','四','五','六'];
@@ -743,7 +747,8 @@ function gridHTML(role){
     h+=`<tr class="${hourRow?'hr-row':''}"><td class="time">${hourRow||slot===60?fmtT(m):''}</td>`;
     for(const d of days){
       const ds=fmtD(d), st=slotState(ds,m,role);
-      if(st.st==='free') h+=`<td class="slot-free" onclick="pickSlot('${ds}',${m},'${role}')">${fmtT(m)}</td>`;
+      if(st.st==='free'&&!canStartAt(ds,m,role)) h+=`<td class="slot-short" title="預約最短 ${fmtDur(MIN_MIN)}，此時段起連續可用時間不足" onclick="shortSlotToast()">${fmtT(m)}</td>`;
+      else if(st.st==='free') h+=`<td class="slot-free" onclick="pickSlot('${ds}',${m},'${role}')">${fmtT(m)}</td>`;
       else h+=`<td class="slot-closed"></td>`; // 已預約/審核中/日曆占用/未開放 一律全灰無字
     }
     h+='</tr>';
@@ -773,7 +778,8 @@ function dayViewHTML(role){
     if(st.st==='closed'||st.st==='past')continue;
     anyOpen=true;
     const t=`${fmtT(m)}–${fmtT(m+slot)}`;
-    if(st.st==='free') h+=`<button class="day-slot free" onclick="pickSlot('${S.selDay}',${m},'${role}')"><span>${t}</span><b>預約</b></button>`;
+    if(st.st==='free'&&!canStartAt(S.selDay,m,role)) h+=`<button class="day-slot short" onclick="shortSlotToast()"><span>${t}</span><em>不足 ${fmtDur(MIN_MIN)}，請選較早時段</em></button>`;
+    else if(st.st==='free') h+=`<button class="day-slot free" onclick="pickSlot('${S.selDay}',${m},'${role}')"><span>${t}</span><b>預約</b></button>`;
     else h+=`<div class="day-slot occ"><span>${t}</span></div>`; // 占用時段：全灰無字
   }
   if(!anyOpen)h+='<p class="hint" style="padding:16px;text-align:center">本日未開放預約</p>';
@@ -784,7 +790,7 @@ function dayViewHTML(role){
 // ═══════════ 訪客視圖 ═══════════
 function viewVisitor(){
   return `
-  <div class="notice">📣 ${esc(S.settings.notice)}<br><span class="hint">單次預約 NT$${S.settings.payment.hourlyRate}/小時（單次最長 ${fmtDur(MAX_MIN)}），請先匯款並於表單填寫帳號末五碼，管理員核對後即完成預約。</span></div>
+  <div class="notice">📣 ${esc(S.settings.notice)}<br><span class="hint">單次預約 NT$${S.settings.payment.hourlyRate}/小時（最短 ${fmtDur(MIN_MIN)}、最長 ${fmtDur(MAX_MIN)}），請先匯款並於表單填寫帳號末五碼，管理員核對後即完成預約。</span></div>
   ${scheduleHTML('visitor')}
   <div class="card" style="margin-top:16px"><h2>我的預約查詢</h2>
     <p class="hint" style="margin-bottom:6px">您在此裝置送出的預約會列在這裡（狀態即時更新）。審核中可直接取消；已確認的預約可於開始前 ${cancelHours()} 小時以外線上申請取消，由管理員同意後生效。</p>
@@ -1004,9 +1010,17 @@ async function cancelMemberBk(id,date,ym){
 }
 
 // ═══════════ 預約流程 ═══════════
+// 從此時段起，是否有連續 MIN_MIN 分鐘可約（不足＝不能當起始時段，但仍可被較早開始的預約涵蓋）
+function canStartAt(dateStr,m,role){
+  const slot=S.settings.slotMinutes;
+  for(let x=m;x<m+MIN_MIN;x+=slot)if(slotState(dateStr,x,role).st!=='free')return false;
+  return true;
+}
+function shortSlotToast(){toast(`預約最短 ${fmtDur(MIN_MIN)}，此時段起連續可用時間不足，請選較早的時段`);}
 function pickSlot(dateStr,m0,role){
   if(role==='member'&&!S.memberCode)return;
   const slot=S.settings.slotMinutes;
+  if(!canStartAt(dateStr,m0,role))return shortSlotToast();
   S.pick={date:dateStr,m:m0,role};
   document.getElementById('bk-title').innerHTML=(role==='member'?'會員預約 <span class="chip chip-confirmed" style="vertical-align:2px">免審核</span>':'單次預約申請');
   document.getElementById('bk-when').textContent=`${dateStr}（週${DAY_ZH[new Date(dateStr+'T00:00:00').getDay()]}）${fmtT(m0)} 起`;
@@ -1014,6 +1028,7 @@ function pickSlot(dateStr,m0,role){
   let maxSlots=0;
   for(let i=0;i<MAX_MIN/slot;i++){if(slotState(dateStr,m0+i*slot,role).st==='free')maxSlots++;else break;}
   for(let i=1;i<=maxSlots;i++){const d=i*slot;
+    if(d<MIN_MIN)continue; // 最短 1 小時
     durSel.innerHTML+=`<option value="${d}">${fmtDur(d)}（${fmtT(m0)}–${fmtT(m0+d)}）</option>`;}
   document.getElementById('bk-visitor-fields').style.display=role==='member'?'none':'block';
   const mi=document.getElementById('bk-member-info');
@@ -1070,6 +1085,7 @@ async function submitBooking(){
   const slot=S.settings.slotMinutes;
   const dur=+document.getElementById('bk-dur').value;
   if(!dur)return toast('此時段目前無法預約');
+  if(dur<MIN_MIN)return toast(`預約最短 ${fmtDur(MIN_MIN)}`);
   const note=document.getElementById('bk-note').value.trim();
   const show=document.getElementById('bk-show').value.trim();
   if(!show)return toast('請填寫節目名稱');
