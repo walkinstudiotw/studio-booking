@@ -7,7 +7,8 @@
 //     日曆上被手動刪除的系統事件 → 預約改為取消、釋出時段
 //  3. 日曆上手動建立的事件 → 匯入為 cal 占用時段（擋預約）
 //  4. Email 通知：新申請通知管理員；確認/婉拒通知預約人；
-//     客人「取消申請」通知管理員、駁回通知預約人
+//     客人「取消申請」通知管理員、駁回通知預約人；
+//     會員預約在開始前 N 小時以上（後台設定，預設 48）的取消申請自動通過
 //  5. 會員線上儲值申請：通知管理員核對；核准／婉拒通知會員
 //
 // ── 部署步驟 ──
@@ -148,6 +149,7 @@ function syncTick() {
 
     processApplications_(settings, upd);
     autoConfirmMembers_(settings, bookings, schedule, today, upd);
+    autoApproveCancels_(settings, bookings, schedule, upd);
     pushToCalendar_(settings, bookings, today, upd);
     importBusyBlocks_(settings, schedule, today, windowEnd, upd);
     sendNotifications_(settings, bookings, upd);
@@ -209,6 +211,30 @@ function processApplications_(settings, upd) {
         app.name + ' 您好，\n\n您的' + typeZh + '已開通！\n\n預約方式：前往 ' + SITE_URL +
         ' 的「會員專區」，輸入您的手機號碼即可查詢可用時數並預約。\n\n' + room + ' 敬上', { name: room });
     }
+  }
+}
+
+// 1b) 會員預約的取消申請：開始前 N 小時以上（settings.cancelAutoHours，預設 48；0＝關閉）自動通過
+//     訪客單（匯款，涉及退款）一律留給後台人工審核。
+//     直接改寫記憶體中的 bookings／schedule，讓同一輪的日曆刪除與取消通知一併處理。
+function autoApproveCancels_(settings, bookings, schedule, upd) {
+  var hrs = settings.cancelAutoHours;
+  hrs = (hrs === undefined || hrs === null || isNaN(+hrs)) ? 48 : Math.max(0, +hrs);
+  if (hrs <= 0) return;
+  var now = Date.now();
+  for (var id in bookings) {
+    var b = bookings[id];
+    if (b.status !== 'confirmed' || b.kind !== 'm' || !b.cancelReq) continue;
+    // 申請時間由客人端寫入，只在與現在相差 10 分鐘內時採信（避免竄改成較早時間），否則以處理當下為準
+    var at = +b.cancelReq.at || now;
+    var eff = (at <= now && now - at <= 10 * 60000) ? at : now;
+    if (dateAt_(b.date, b.s).getTime() - eff < hrs * 3600000) continue;
+    upd['bookings/' + id + '/status'] = 'cancelled';
+    upd['schedule/' + b.date + '/' + id] = null;
+    if (b.memberCode) upd['memberBookings/' + b.memberCode + '/' + b.date.slice(0, 7) + '/' + id + '/st'] = 'cancelled';
+    b.status = 'cancelled';
+    b.autoCancelled = true; // 僅本輪記憶體使用（通知信標註），不寫回資料庫
+    if (schedule[b.date]) delete schedule[b.date][id];
   }
 }
 
@@ -500,7 +526,7 @@ function sendNotifications_(settings, bookings, upd) {
     }
     // 4c. 取消（預約人自行取消 / 後台取消 / 日曆端刪除）→ 通知管理端與預約人
     if (b.status === 'cancelled' && !b.cancelNotifiedAt) {
-      var who = (b.name || '') + (b.kind === 'm' ? '（會員 ' + (b.memberCode || '') + '）' : '（訪客）') + (b.cancelReq ? '・依預約人取消申請' : '');
+      var who = (b.name || '') + (b.kind === 'm' ? '（會員 ' + (b.memberCode || '') + '）' : '（訪客）') + (b.cancelReq ? (b.autoCancelled ? '・依預約人取消申請（符合期限，系統自動通過）' : '・依預約人取消申請') : '');
       GmailApp.sendEmail(CANCEL_NOTIFY, '【' + room + '】預約已取消：' + when,
         '以下預約已取消：\n\n　時段：' + when + '\n　預約人：' + who +
         '\n　電話：' + (b.phone || '—') + '\n　付款：' + payTxt +

@@ -16,7 +16,9 @@
 
 線上儲值：會員在「會員專區」按「儲值時數」→ 顯示該類型方案（時數＋價格）、使用期限提醒、可勾開發票（統編＋抬頭，+5%）、匯款資訊與末五碼 → 送出申請；管理員在「待審核 → 儲值申請」核對款項後「核准入帳」（自動發放一筆批次，期限依類型設定）或「婉拒」，Apps Script 寄通知。
 
-取消規則：審核中的預約客人可直接取消。**已確認**的預約客人可線上「申請取消」（預設開始前 24 小時內不可申請，後台「設定」可改），管理員在「待審核 → 取消申請」同意（釋出時段、退回時數、移除日曆事件、寄通知）或駁回（預約維持、通知客人）。
+取消規則：審核中的預約客人可直接取消。**已確認**的預約客人可線上「申請取消」（預設開始前 24 小時內不可申請，後台「設定」可改），管理員在「待審核 → 取消申請」同意（釋出時段、退回時數、移除日曆事件、寄通知）或駁回（預約維持、通知客人）。**會員預約**在開始前 48 小時以上（`cancelAutoHours`，後台「設定」可改，0＝關閉）提出的申請，由 Apps Script 於約 1 分鐘內自動通過；訪客單一律人工審核。
+
+預約備註：後台「設定 → 預約備註」可分別設定單次預約與會員預約表單上顯示的文字（`settings.bookingNotes`，留空不顯示）。
 
 時數規則：**沒有每月額度**，全部是儲值批次。每筆儲值有使用期限，預設＝儲值當天＋該類型「儲值預設使用期限」（出廠 365 天，後台「設定」可改）；儲值時可逐筆改日期，事後也可編輯。扣抵先用快到期的批次；預約日必須落在批次有效期內。
 
@@ -63,6 +65,7 @@ Push 到 `main` → GitHub Pages（Settings → Pages → Deploy from branch →
 
 ```
 settings                        公開讀；roomName/notice/slotMinutes/bookingWindowDays/
+                                cancelHoursBefore/cancelAutoHours/bookingNotes{visitor,member}/
                                 openHours{visitor,member}/openHoursSync（true＝會員時段與單次預約同步）/
                                 payment{hourlyRate,bankInfo,types{program|general:{pkgHours,pkgPrice,hourlyRate,grantDays}}}/
                                 calendar{calendarId,eventTitle,eventDesc}
