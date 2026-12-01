@@ -74,7 +74,7 @@ bookings/{bid}                  admin 讀；完整預約（含 PII、payLast5、
                                 show 節目名稱；invTaxId/invTitle 開發票（有則 amount 已含 5% 稅）
                                 cancelReq{at,reason,notifiedAt}：客人對 confirmed 預約可建立一次（取消申請）；cancelDenied{at,reason,notifiedAt}：駁回紀錄
 members/{code}                  admin；完整會員資料（type: program|general；quota 恆為 0）
-membersPublic/{code}            按 key 讀 {name,quota,active,type}
+membersPublic/{code}            按 key 讀 {name,show,quota,active,type}（name＝聯絡人；show＝節目名稱，會員預約時自動帶入）
 memberIndex/{手機數字}          按 key 讀 → code
 memberGrants/{code}/{gid}       按 code 讀 {h,start,exp,note,at}（儲值批次）
 memberBookings/{code}/{ym}/{bid} 按 code 讀 {date,s,e,st,pay,c}（會員端算餘額）

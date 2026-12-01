@@ -209,8 +209,9 @@ table.tbl{width:100%;border-collapse:collapse;font-size:14px}
       <option value="program">🎙 新節目儲值</option>
       <option value="general">💳 一般方案儲值</option>
     </select></div>
-    <div class="f-row"><label>姓名 *</label><input id="me-name" maxlength="50"></div>
-    <div class="f-row"><label>電話 *（會員以此查詢登入）</label><input id="me-phone" maxlength="20" type="tel"></div>
+    <div class="f-row"><label>節目名稱（預約時自動帶入，會員可再修改）</label><input id="me-show" maxlength="100" placeholder="例：《節目名稱》"></div>
+    <div class="f-row"><label>聯絡人 *</label><input id="me-name" maxlength="50"></div>
+    <div class="f-row"><label>聯絡電話 *（會員以此查詢登入）</label><input id="me-phone" maxlength="20" type="tel"></div>
     <div class="f-row"><label>Email *（接收預約與取消通知）</label><input id="me-email" maxlength="60" type="email"></div>
     <p class="hint" id="me-type-hint" style="margin:-4px 0 12px"></p>
     <div class="f-row"><label><input type="checkbox" id="me-active" checked style="width:auto;margin-right:6px">啟用中</label></div>
@@ -483,10 +484,10 @@ function seedMock(){
   mockDB.settings.payment.bankInfo='（範例）國泰世華 013・123-456-789012・戶名 WalkIn Studio';
   S.settings=mockDB.settings;
   mockDB.members={
-    M001:{name:'林小姐',phone:'0912345678',email:'lin@example.com',quota:0,active:true,type:'program',createdAt:Date.now()},
+    M001:{name:'林小姐',phone:'0912345678',email:'lin@example.com',show:'《水星夜話》',quota:0,active:true,type:'program',createdAt:Date.now()},
     M002:{name:'張先生',phone:'0987654321',email:'chang@example.com',quota:0,active:true,type:'general',createdAt:Date.now()}
   };
-  mockDB.membersPublic={M001:{name:'林小姐',quota:0,active:true,type:'program'},M002:{name:'張先生',quota:0,active:true,type:'general'}};
+  mockDB.membersPublic={M001:{name:'林小姐',show:'《水星夜話》',quota:0,active:true,type:'program'},M002:{name:'張先生',quota:0,active:true,type:'general'}};
   mockDB.memberIndex={'0912345678':'M001','0987654321':'M002'};
   const D=n=>fmtD(addD(today,n));
   function nextWD(n){let d=new Date(today),c=0;while(c<n){d=addD(d,1);if(d.getDay()>=1&&d.getDay()<=5)c++;}return fmtD(d);}
@@ -957,6 +958,7 @@ function viewMember(){
   return `
   <div class="card"><div class="mem-card">
     <div><div style="font-size:17px;font-weight:700">${esc(m.name)} ${typeChip(m.type)}</div>
+      ${m.show?`<div class="hint">🎙 ${esc(m.show)}</div>`:''}
       <div class="hint">目前可用時數</div></div>
     <div class="mem-quota">
       <span class="mem-num">${fmtH(bal.total*60)}</span><span class="hint"> 小時</span> <button class="btn btn-pri btn-sm" style="vertical-align:4px;margin-left:8px" onclick="openTopupModal()">儲值時數</button>
@@ -1045,6 +1047,7 @@ function pickSlot(dateStr,m0,role){
   const mi=document.getElementById('bk-member-info');
   if(role==='member'&&S.memberPub){mi.style.display='block';mi.textContent=`預約人：${S.memberPub.name}（會員 ${S.memberCode}，姓名／電話／Email 直接帶入會員資料）`;}else mi.style.display='none';
   ['bk-name','bk-phone','bk-email','bk-show','bk-note'].forEach(id=>document.getElementById(id).value='');
+  if(role==='member'&&S.memberPub&&S.memberPub.show)document.getElementById('bk-show').value=S.memberPub.show; // 會員：自動帶入會員資料的節目名稱（可改）
   const bn=document.getElementById('bk-booking-note'),bnTxt=String((S.settings.bookingNotes||{})[role==='member'?'member':'visitor']||'').trim();
   if(bnTxt){bn.style.display='block';bn.innerHTML='<b>📌 預約備註</b><br>'+esc(bnTxt).replace(/\n/g,'<br>');}else bn.style.display='none';
   S.pick.payMethod=null;S.pick.last5='';S.pick.inv=false;S.pick.invTaxId='';S.pick.invTitle='';
@@ -1367,9 +1370,9 @@ function adminOverview(){
 }
 function adminMembers(){
   return `<div class="card"><h2>會員管理 <button class="btn btn-pri btn-sm" style="float:right" onclick="openMemModal(null)">＋ 新增會員</button></h2>
-  <div style="overflow-x:auto"><table class="tbl"><tr><th>編號</th><th>類型</th><th>姓名</th><th>電話</th><th>可用時數</th><th>狀態</th><th></th></tr>
+  <div style="overflow-x:auto"><table class="tbl"><tr><th>編號</th><th>類型</th><th>節目名稱</th><th>聯絡人</th><th>聯絡電話</th><th>可用時數</th><th>狀態</th><th></th></tr>
   ${Object.entries(S.admin.members).map(([c,m])=>`<tr onclick="openMemberDetail('${c}')" style="cursor:pointer"><td><b>${esc(c)}</b></td>
-    <td>${typeChip(m.type)}</td><td>${esc(m.name)}</td><td>${esc(m.phone)}</td>
+    <td>${typeChip(m.type)}</td><td>${m.show?esc(m.show):'<span class="hint">—</span>'}</td><td>${esc(m.name)}</td><td>${esc(m.phone)}</td>
     <td><b>${fmtH(balanceNow(c).total*60)}h</b></td>
     <td>${m.active!==false?'<span class="chip chip-confirmed">啟用</span>':'<span class="chip chip-cancelled">停用</span>'}</td>
     <td style="white-space:nowrap" onclick="event.stopPropagation()"><button class="btn btn-ok btn-sm" onclick="openAdminBooking('${c}')">預約</button>
@@ -1453,6 +1456,7 @@ function openMemModal(code){
   document.getElementById('me-code').disabled=!!code;
   document.getElementById('me-type').value=memType(m.type);
   document.getElementById('me-name').value=m.name||'';
+  document.getElementById('me-show').value=m.show||'';
   document.getElementById('me-phone').value=m.phone||'';
   document.getElementById('me-email').value=m.email||'';
   document.getElementById('me-active').checked=m.active!==false;
@@ -1463,14 +1467,15 @@ async function saveMember(){
   const code=(S.editMemCode||document.getElementById('me-code').value.trim().toUpperCase());
   const name=document.getElementById('me-name').value.trim();
   const phone=document.getElementById('me-phone').value.trim();
-  if(!code||!name||!phone)return toast('請填寫編號、姓名與電話');
+  const show=document.getElementById('me-show').value.trim().slice(0,100);
+  if(!code||!name||!phone)return toast('請填寫編號、聯絡人與聯絡電話');
   if(!/^[A-Za-z0-9_-]{1,12}$/.test(code))return toast('編號限英數字（至多 12 字）');
   if(!S.editMemCode&&S.admin.members[code])return toast('此編號已存在');
   const phoneKey=digits(phone);
   if(!phoneKey)return toast('電話格式不正確');
   // 手機不可與其他會員重複
   for(const[c,m]of Object.entries(S.admin.members))
-    if(c!==code&&digits(m.phone)===phoneKey)return toast(`此手機已屬於會員 ${c}`);
+    if(c!==code&&digits(m.phone)===phoneKey)return toast(`此聯絡電話已屬於會員 ${c}`);
   const email=document.getElementById('me-email').value.trim();
   if(!email)return toast('請填寫 Email（會員預約時直接帶入，用於寄送通知）');
   if(!EMAIL_RE.test(email))return toast('Email 格式不正確');
@@ -1480,8 +1485,8 @@ async function saveMember(){
   const old=S.editMemCode?S.admin.members[S.editMemCode]:null;
   try{
     const upd={
-      [`members/${code}`]:{name,phone,email,quota,active,type,createdAt:(old&&old.createdAt)||Date.now()},
-      [`membersPublic/${code}`]:{name,quota,active,type},
+      [`members/${code}`]:{name,phone,email,show,quota,active,type,createdAt:(old&&old.createdAt)||Date.now()},
+      [`membersPublic/${code}`]:{name,show,quota,active,type}, // show 放公開鏡像：會員端預約時自動帶入節目名稱
       [`memberIndex/${phoneKey}`]:code
     };
     if(old&&digits(old.phone)&&digits(old.phone)!==phoneKey)upd[`memberIndex/${digits(old.phone)}`]=null;
@@ -1504,7 +1509,7 @@ function openAdminBooking(code){
   document.getElementById('abk-dur').value='60';
   document.getElementById('abk-pay').value='hours';
   document.getElementById('abk-note').value='';
-  document.getElementById('abk-show').value='';
+  document.getElementById('abk-show').value=m.show||''; // 帶入會員的節目名稱
   updateAbkInfo();
   openModal('modal-abk');
 }
