@@ -327,6 +327,7 @@ const DEFAULT_SETTINGS={
   roomName:'WalkIn 水星錄音室',
   notice:'預約後請準時抵達；如需取消請提前一天告知。',
   slotMinutes:30, bookingWindowDays:30,
+  openHoursSync:false, // true＝儲值會員可預約時段與單次預約同步（儲存時 member 直接複製 visitor）
   cancelHoursBefore:24, // 已確認預約：開始前 N 小時內不可線上申請取消（0＝不限制）
   openHours:{
     visitor:{mon:[10,18],tue:[10,18],wed:[10,18],thu:[10,18],fri:[10,18],sat:null,sun:null},
@@ -1694,9 +1695,38 @@ function adminSettings(){
       <span class="hint">預覽（示範資料）：</span><div id="ev-preview" style="margin-top:4px"></div>
     </div>
     <div class="sec-title">🟣 單次預約（訪客）可預約時段</div>${ohEditor('visitor')}
-    <div class="sec-title">🔵 儲值會員可預約時段</div>${ohEditor('member')}
+    <div class="sec-title">🔵 儲值會員可預約時段</div>
+    <div class="f-row" style="margin-bottom:8px"><label class="pay-opt" style="margin:0"><input type="checkbox" id="oh-sync" ${st.openHoursSync?'checked':''} onchange="ohSyncChanged()"><span class="pay-txt"><b>與單次預約時段同步</b>（勾選後會員時段永遠跟上方相同，只需維護一份）</span></label></div>
+    <p class="hint" id="oh-sync-hint" style="display:${st.openHoursSync?'block':'none'};margin-bottom:8px">已同步：儲值會員可預約時段＝單次預約時段。要分開設定請取消勾選。</p>
+    <div id="oh-member-wrap" style="display:${st.openHoursSync?'none':'block'}">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+        <button class="btn btn-sec btn-sm" onclick="ohCopy('visitor','member')">⬇ 套用單次預約時段到會員</button>
+        <button class="btn btn-sec btn-sm" onclick="ohCopy('member','visitor')">⬆ 套用會員時段到單次預約</button>
+      </div>
+      ${ohEditor('member')}
+    </div>
     <div style="margin-top:18px"><button class="btn btn-pri" onclick="saveSettings()">儲存設定</button></div>
     <p class="hint" style="margin-top:10px">儲存後立即生效；日曆 ID 與 Event 格式由同步程式每次執行時讀取。</p></div>`;
+}
+// ── 開放時段：一次性套用（複製表單值，按「儲存設定」才生效）與同步勾選 ──
+const OH_DAYS=['mon','tue','wed','thu','fri','sat','sun'];
+function ohCopy(from,to,quiet){
+  for(const k of OH_DAYS){
+    const on=document.getElementById(`oh-${from}-${k}-on`).checked;
+    document.getElementById(`oh-${to}-${k}-on`).checked=on;
+    for(const f of ['s','e']){
+      const el=document.getElementById(`oh-${to}-${k}-${f}`);
+      el.value=document.getElementById(`oh-${from}-${k}-${f}`).value;el.disabled=!on;
+    }
+  }
+  if(!quiet)toast(`已套用${from==='visitor'?'單次預約':'會員'}時段到${to==='visitor'?'單次預約':'會員'}，記得按「儲存設定」`);
+}
+function ohSyncChanged(){
+  const on=document.getElementById('oh-sync').checked;
+  if(!on)ohCopy('visitor','member',true); // 取消同步時，會員編輯器從目前的單次預約時段起跳
+  document.getElementById('oh-member-wrap').style.display=on?'none':'block';
+  document.getElementById('oh-sync-hint').style.display=on?'block':'none';
+  toast(on?'已勾選同步，記得按「儲存設定」':'已取消同步，可分開設定；記得按「儲存設定」');
 }
 async function saveSettings(){
   const st=JSON.parse(JSON.stringify(S.settings));
@@ -1722,12 +1752,15 @@ async function saveSettings(){
   st.calendar.calendarId=document.getElementById('set-cal-id').value.trim();
   st.calendar.eventTitle=document.getElementById('set-ev-title').value;
   st.calendar.eventDesc=document.getElementById('set-ev-desc').value;
+  const ohSync=document.getElementById('oh-sync').checked;
+  st.openHoursSync=ohSync;
   for(const role of ['visitor','member']){
-    for(const k of ['mon','tue','wed','thu','fri','sat','sun']){
-      const on=document.getElementById(`oh-${role}-${k}-on`).checked;
+    const src=(role==='member'&&ohSync)?'visitor':role; // 同步時會員時段直接取單次預約的表單值（Apps Script 讀 openHours.member，不需改）
+    for(const k of OH_DAYS){
+      const on=document.getElementById(`oh-${src}-${k}-on`).checked;
       if(!on){st.openHours[role][k]=null;continue;}
-      const s=+document.getElementById(`oh-${role}-${k}-s`).value;
-      const e=+document.getElementById(`oh-${role}-${k}-e`).value;
+      const s=+document.getElementById(`oh-${src}-${k}-s`).value;
+      const e=+document.getElementById(`oh-${src}-${k}-e`).value;
       st.openHours[role][k]=e>s?[s,e]:null;
     }
   }

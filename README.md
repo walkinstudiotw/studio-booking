@@ -63,7 +63,7 @@ Push 到 `main` → GitHub Pages（Settings → Pages → Deploy from branch →
 
 ```
 settings                        公開讀；roomName/notice/slotMinutes/bookingWindowDays/
-                                openHours{visitor,member}/
+                                openHours{visitor,member}/openHoursSync（true＝會員時段與單次預約同步）/
                                 payment{hourlyRate,bankInfo,types{program|general:{pkgHours,pkgPrice,hourlyRate,grantDays}}}/
                                 calendar{calendarId,eventTitle,eventDesc}
 schedule/{date}/{bid}           公開讀 {s,e,st,k,cr?}（分鐘制；k: m|v|cal；cr=true 取消申請中，客人可對 confirmed 寫入）
