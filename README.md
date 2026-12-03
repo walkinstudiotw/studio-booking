@@ -76,7 +76,7 @@ bookings/{bid}                  admin 讀；完整預約（含 PII、payLast5、
 members/{code}                  admin；完整會員資料（type: program|general；quota 恆為 0）
 membersPublic/{code}            按 key 讀 {name,show,quota,active,type}（name＝聯絡人；show＝節目名稱，會員預約時自動帶入）
 memberIndex/{手機數字}          按 key 讀 → code
-memberGrants/{code}/{gid}       按 code 讀 {h,start,exp,note,at}（儲值批次）
+memberGrants/{code}/{gid}       按 code 讀 {h,start,exp,note,at,price?,topupId?}（儲值批次；price＝未稅收款金額，每月場地報表用）
 memberBookings/{code}/{ym}/{bid} 按 code 讀 {date,s,e,st,pay,c}（會員端算餘額）
 topups/{tid}                    admin 讀；會員線上儲值申請 {code,type,hours,price,amount,invTaxId?,invTitle?,payLast5,status,createdAt,grantId?,rejectReason?}（會員只能 create pending）
 memberTopups/{code}/{tid}       按 code 讀 {h,amount,st,c,reason?}（會員端看申請狀態）
