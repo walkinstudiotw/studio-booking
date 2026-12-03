@@ -10,6 +10,7 @@
 //     客人「取消申請」通知管理員、駁回通知預約人；
 //     會員預約在開始前 N 小時以上（後台設定，預設 48）的取消申請自動通過
 //  5. 會員線上儲值申請：通知管理員核對；核准／婉拒通知會員
+//  另有網頁應用程式入口 doPost：每月場地報表寄信（由本機報表腳本呼叫，見檔案最下方）
 //
 // ── 部署步驟 ──
 // 0) 用【walkinstudiotw@gmail.com】登入 script.google.com 建立專案
@@ -28,6 +29,7 @@
 // 5) 編輯器執行 testConnection 完成授權（Calendar + Gmail + 外部連線），
 //    記錄應顯示 settings 內容與日曆名稱
 // 6) 執行 installTrigger 安裝每 1 分鐘觸發器
+// 7)（選用）場地月報表寄信：見檔案最下方「場地月報表寄信入口」的設定與部署說明
 // （日曆 ID 與事件格式存在網頁後台「設定」，此處不用設）
 // ═════════════════════════════════════════════════════════════
 
@@ -558,4 +560,98 @@ function testConnection() {
   var calId = ((s && s.calendar) || {}).calendarId;
   var cal = calId ? CalendarApp.getCalendarById(calId) : null;
   Logger.log('calendar: ' + (cal ? cal.getName() : '找不到（請確認權限與 ID）'));
+}
+
+// ═════════════════════════════════════════════════════════════
+// 場地月報表寄信入口（網頁應用程式 doPost）
+// ─────────────────────────────────────────────────────────────
+// 用途：本機的報表腳本在使用者確認後呼叫，用「專案擁有者」
+//       （walkinstudiotw@gmail.com）的身分把當月報表寄給場地方，附 xlsx。
+// 保護：① REPORT_SECRET 密鑰 ② 收件人必須在 REPORT_RECIPIENTS 白名單內
+//       ③ 每日寄送上限 ④ 同一份報表 6 小時內不重複寄（除非帶 force）
+// 設定（專案設定 → 指令碼屬性）：
+//   REPORT_SECRET     = 一組至少 24 字元的隨機字串（與本機設定檔相同）
+//   REPORT_RECIPIENTS = 允許的收件人與副本信箱，逗號分隔
+// 部署：部署 → 新增部署作業 → 類型「網頁應用程式」
+//       執行身分＝我；存取權＝任何人。把產生的 /exec 網址交給本機設定。
+//       之後若再改這一段程式，要「管理部署作業 → 編輯 → 版本：新版本」才會生效。
+// ═════════════════════════════════════════════════════════════
+var REPORT_DAILY_LIMIT = 5;
+
+function doPost(e) {
+  var out;
+  try {
+    out = handleReportPost_(JSON.parse((e && e.postData && e.postData.contents) || '{}'));
+  } catch (err) {
+    out = { ok: false, error: String((err && err.message) || err) };
+  }
+  return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function safeEqual_(a, b) { // 長度固定的逐字比較，避免從回應時間猜出密鑰
+  if (a.length !== b.length) return false;
+  var diff = 0;
+  for (var i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+function emailList_(v) {
+  var arr = Array.isArray(v) ? v : String(v || '').split(',');
+  return arr.map(function (s) { return String(s).trim().toLowerCase(); }).filter(function (s) { return s; });
+}
+function reportSentToday_(p) { // 屬性 REPORT_SENT_COUNT 存「YYYY-MM-DD:次數」
+  var m = String(p.getProperty('REPORT_SENT_COUNT') || '').split(':');
+  return m[0] === fmtD_(new Date()) ? (+m[1] || 0) : 0;
+}
+
+function reportSender_() {
+  // 寄件帳號＝專案擁有者。刻意不用「取得目前使用者信箱」的 API：那會新增一個授權範圍，
+  // 既有的每分鐘觸發器可能在重新授權前失效。主日曆的 ID 就是帳號信箱，且日曆權限本來就有。
+  try { return String(CalendarApp.getDefaultCalendar().getId() || '').toLowerCase(); } catch (e) { return ''; }
+}
+
+function handleReportPost_(req) {
+  var p = props_();
+  var secret = p.getProperty('REPORT_SECRET') || '';
+  if (secret.length < 24) throw new Error('REPORT_SECRET 未設定（至少 24 字元）');
+  if (!safeEqual_(String(req.secret || ''), secret)) throw new Error('unauthorized');
+  var sender = reportSender_();
+  var allowed = emailList_(p.getProperty('REPORT_RECIPIENTS'));
+  var sentToday = reportSentToday_(p);
+
+  if (req.action === 'ping') { // 只檢查設定，不寄信
+    return { ok: true, sender: sender, allowedRecipients: allowed, sentToday: sentToday, dailyLimit: REPORT_DAILY_LIMIT };
+  }
+  if (req.action !== 'sendVenueReport') throw new Error('unknown action');
+
+  var to = emailList_(req.to), cc = emailList_(req.cc);
+  if (!to.length) throw new Error('缺少收件人');
+  to.concat(cc).forEach(function (a) {
+    if (allowed.indexOf(a) < 0) throw new Error('收件人不在白名單（REPORT_RECIPIENTS）：' + a);
+  });
+  var subject = String(req.subject || '').trim(), body = String(req.body || '');
+  if (!subject || subject.length > 200) throw new Error('主旨空白或過長');
+  if (!body.trim() || body.length > 10000) throw new Error('內文空白或過長');
+  var filename = String(req.filename || '');
+  if (!/\.xlsx$/i.test(filename) || filename.length > 120) throw new Error('附件檔名必須是 .xlsx');
+  var b64 = String(req.fileBase64 || '');
+  if (!b64 || b64.length > 4000000) throw new Error('附件空白或過大');
+  if (sentToday >= REPORT_DAILY_LIMIT) throw new Error('已達每日寄送上限（' + REPORT_DAILY_LIMIT + '）');
+
+  // 同一份報表 6 小時內只寄一次（網路逾時重試時不會重複寄出）；確實要重寄時帶 force:true
+  var key = String(req.idempotencyKey || '').replace(/[^A-Za-z0-9_.-]/g, '').slice(0, 80);
+  var cache = CacheService.getScriptCache();
+  if (key && !req.force && cache.get('report_sent_' + key)) {
+    return { ok: true, duplicate: true, sender: sender, message: '這份報表在 6 小時內已寄出過，未重複寄送' };
+  }
+
+  var blob = Utilities.newBlob(Utilities.base64Decode(b64),
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', filename);
+  var opt = { attachments: [blob], name: 'WalkIn Studio' };
+  if (cc.length) opt.cc = cc.join(',');
+  GmailApp.sendEmail(to.join(','), subject, body, opt);
+
+  p.setProperty('REPORT_SENT_COUNT', fmtD_(new Date()) + ':' + (sentToday + 1));
+  if (key) cache.put('report_sent_' + key, '1', 21600); // 6 小時（CacheService 的上限）
+  return { ok: true, sender: sender, to: to, cc: cc, subject: subject, attachment: filename,
+           attachmentBytes: blob.getBytes().length, sentAt: new Date().toISOString() };
 }

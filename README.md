@@ -47,6 +47,16 @@ Firebase Console → talkloudpm 專案 → Realtime Database → 規則：
 4. 編輯器執行 `testConnection` 完成授權並確認連線（記錄應顯示 settings 與日曆名稱）
 5. 執行 `installTrigger` 安裝每 1 分鐘觸發器
 
+### 4b. 場地月報表寄信入口（選用）
+
+`appscript.gs` 最下方的 `doPost` 讓本機的月報表腳本在使用者確認後，用專案擁有者（walkinstudiotw@gmail.com）的身分寄出報表信並附上 xlsx。
+
+1. 指令碼屬性新增 `REPORT_SECRET`（至少 24 字元的隨機字串，與本機設定檔相同）與 `REPORT_RECIPIENTS`（允許的收件人與副本，逗號分隔）
+2. 部署 → 新增部署作業 → 類型「網頁應用程式」→ 執行身分「我」、存取權「任何人」→ 取得 `/exec` 網址
+3. 之後若修改這段程式，要到「管理部署作業 → 編輯 → 版本：新版本」才會生效
+
+保護機制：密鑰、收件人白名單、每日上限 5 封、同一份報表 6 小時內不重複寄。這段程式沒有新增授權範圍。
+
 ### 5. 部署
 
 Push 到 `main` → GitHub Pages（Settings → Pages → Deploy from branch → main / root）。
